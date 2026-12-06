@@ -1,0 +1,14 @@
+﻿.vs/
+**/obj/
+**/x64/
+/Project1/Debug/
+*.user
+*.suo
+*.pdb
+*.ilk
+*.idb
+*.obj
+*.tlog
+*.log
+*.lastbuildstate
+**/highscores.*

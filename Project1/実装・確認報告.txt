@@ -1,0 +1,296 @@
+C++ / DirectX 縦スクロールシューティング 実装・確認報告
+対象仕様: Ver.4.48 / 作業日: 2026年11月23日
+
+現在の提出ルートは25rd111フォルダです。以降の相対パスはこのフォルダを基準とします。
+
+追加機能（2026年11月25日）: 確認用の常時無敵
+・プレイ中にMを1秒長押しすると常時無敵ON。再度Mを1秒長押しするとOFF。
+・押し続けたままでは1回しか切り替わらない。次の切替には一度キーを離す。
+・ON中は「無敵 ON / M長押しで解除」をHUDへ表示する。
+・敵弾、本体接触、ビームに対して有効。通常の被弾無敵と無敵スキルは変更しない。
+・Pause、メニュー、フォーカス喪失中は長押し秒数をリセットする。
+  ON/OFF状態はステージ変更やリトライでも維持し、EXE再起動ではOFFになる。
+・Debugビルド成功。長押しの成立条件、押しっぱなし時の抑止、解除、
+  リトライでの維持、ダメージ拒否と既存スキルの動作を画面なしテストで確認。
+  この追加機能の実際のキー操作とHUD表示は未確認。
+
+最新のフォルダ構成（参考先25rd111_11に合わせて整理）:
+  25rd111/
+    Project1.sln / Project1.slnx
+    Debug/                 ← Project1.exe、PDB、DLL、PNGとWAVを直置き
+    Project1/              ← vcxproj、C++、ヘッダー、元素材、DirectXInc/Lib
+      Runtime/x86/
+      tests/               ← ロジック検証・構成検査
+      実装・確認報告.txt
+・Project1/Project1という二重階層を解消。出力先はProject1の一つ上のDebug。
+・素材はEXEと同じDebug直下を第一候補として検索し、ビルド時もそこへコピー。
+・整理前の外側テンプレートと旧Assetsは、25rd111の外にある
+  「整理前テンプレート」へ退避して保存した。外部の参考フォルダは変更していない。
+・以下の調査履歴にある旧配置より、この最新構成を優先する。
+
+追加対応: ステージ別の通常敵配置
+・STAGE 1: 従来の38波、2.4秒間隔、位置、種類、数をそのまま維持。
+・STAGE 2: 左右同時の交差編隊、片側からの連続侵入、上方の誘導機/重装機を
+  組み合わせた12秒の編隊ブロックを10回配置。ブロックごとに左右を反転。
+・STAGE 3: 左右の同時侵入に、上方の追従機/連射機を短い間隔で重ねる。
+  12秒ブロックを12回配置し、144秒周期でボス戦中も継続する。
+  1周期の敵数は264体（STAGE 2は120秒で160体）。
+・出現は毎回同じ固定配置で、画面下からは出現しない。
+・Debugビルド成功。STAGE 1の全38波の維持、時刻順、出現方向、固有敵の割当、
+  STAGE 3の出現密度をロジックテストで確認。実プレイでの難易度は未確認。
+
+追加対応: 左右移動時の自機の傾き
+・通常時と充電中はjiki_tame_156_32.png、充電完了時はjiki_tame_max_156_32.pngを使用。
+  左移動はx=32、正面はx=64、右移動はx=96の32×32フレームへ切り替える。
+・停止/上下のみの移動/画面端で横移動が止まったときは正面へ戻す。
+  Pause中は姿勢も停止。ボス撃破演出中の移動にも傾きを適用する。
+・見た目の切替のみで、衝突判定の半径やショットの発射方向は変更しない。
+
+追加対応: スキルの繰り返し使用とドット絵HUD
+・4種類とも使用回数に制限はなく、効果/CTが終わった後のSpaceまたはShiftの再押下で再使用。
+・CTはボム5秒、無敵8秒、敵弾減速5秒、ダメージ増加5秒。
+  持続型は効果終了後からCTを開始。ポーズ中は時計を更新しない。
+・プレイ中は右下の52×76の2枠に、32×32アイコンと操作キーを表示。
+  長いスキル名は省き、OK / ON 4s / CT 5sで状態と残り秒数を表示する。
+  正の残り時間は切り上げ表示し、まだ使えないのに0秒と表示しない。
+・爆弾、青いバリア、カタツムリ、上向き矢印の透明PNGをbuilt-in image_genで生成。
+  選択画面にも同じアイコンを使用。読込時に32×32へ点サンプリングし、
+  描画も最近傍補間で既存ゲームのドット絵に合わせる。
+・追加素材（Project1内、ビルド時にDebugへコピー）:
+  skill_bomb_pixel.png / skill_barrier_pixel.png / skill_slow_pixel.png / skill_power_pixel.png
+・生成時の最終プロンプト: Project1/SkillIconPrompts.txt
+・追加変更: SkillSystem.h/.cpp、RuntimePlatform.h/.cpp、GameApplication.h/.cpp、
+  Project1.vcxproj/.filters、Project1/tests/GameLogicTests.cpp、Project1/tests/ValidateProject.ps1。
+・Debug / Win32ビルド成功。4種×10回の再使用、CT/効果中の連打拒否、
+  毎フレームの残秒表示を含むロジック検証に合格。画像21枚の出力一致も確認。
+・実際のゲーム画面・音声・操作は未確認。
+
+A. テンプレート調査結果
+
+・元の配布物は二重のProject1フォルダと2つのProject1.slnxを持ち、
+  Project1.slnは存在しなかった。既存GUIDと既存vcxprojを参照する
+  Project1.slnを25rd111フォルダ直下へ追加した。
+・実装先はProject1/Project1.vcxproj。
+  外側の初期テンプレートvcxproj、旧ゲームコード、旧バイナリは削除していない。
+  両方の既存slnxは同じ実装先を参照するよう整えた。
+・Visual Studio 18 Community、v145 (MSVC 14.51)、Windows SDK 10.0、
+  C++20を確認。元の画面は400×480の縦画面。
+・Direct3D9 HAL + SOFTWARE_VERTEXPROCESSING、D3DXSprite、DirectInput8。
+  元のDirectX初期化方式と400×480の論理座標を引き継いだ。
+・既存ゲームはフレーム数による更新、グローバル配列、DirectMusicによる音声再生。
+  今回は戦闘を秒単位の更新に分離し、音声はWindows SDK内のDirectSoundへ接続した。
+  追加の外部SDKやダウンロードしたライブラリは使用していない。
+・同梱DirectXLib/d3dx9.libを調べ、x86専用でd3dx9_31.dllを要求すると確認。
+  実際にインストール済みのx86 DLLをRuntime/x86へ収録し、ビルド時に出力先へコピー。
+・元の画像/Soundという名前の素材フォルダは存在せず、PNG/WAVは内側の
+  プロジェクト直下にある。出力先にAssets/imageとAssets/Soundを作成する。
+
+画像の確認と割り当て（画像の余白を除く論理領域を使用）
+・jiki_156_32.png: 実寸256×32、自機の中央32×32フレーム。
+・jiki_tame_156_32.png / jiki_tame_max_156_32.png: 同寸、充電中/完了の自機。
+・tekiki_96_128.png: 実寸128×128、先頭96×128領域を通常敵9種とボス3種に流用。
+・greendan_9_14.png: 実寸16×16、通常弾9×14。
+・greendan_17_26.png: 実寸32×32、チャージ弾17×26。
+・dan_100_80.png: 実寸128×128、既存の19×19弾フレームを敵弾へ使用。
+・razordan.png: 実寸8×32、左右レーザーへ使用。
+・stage_400_3180.png: 実寸512×4096、400×3180領域をSTAGE 1/3の背景へ。
+・sora_400_1680.png: 実寸512×2048、400×1680領域をSTAGE 2の背景へ。
+・tekiki_hakai_1280_1280.png: 実寸2048×2048、320×320の4×4爆発フレーム。
+・jiki_hakai_960_960.png: 実寸1024×1024、192×192の5×5自機爆発フレーム。
+・残る5枚も保存・コピーするが新ゲームでは未使用:
+  greendan_31_48.png、jiki_hakai_250_250.png、jiki_hakai_500_500.png、
+  moji_256_192_8_6.png、gage_118_-2_110_52.png。
+
+音声の確認と割り当て
+・9本すべてRIFF内のfmt/dataチャンクを調べ、PCM WAVであることを確認。
+  play.wavはfmtが固定オフセットにないため、RIFFチャンクを走査して読み込む。
+・stage.wav: 通常BGM（44.1kHz、ステレオ）。
+・play.wav: ボスBGM（44.1kHz、16bit、ステレオ）。
+・jikidan_hit.wav: ショットSE、dan_hit.wav: 被弾SE、tekiki_hakai.wav: 爆発SE。
+・start.wav: 開始/チャージSE、jiki_hakai.wav: スキルSEの代替。
+・end.wav: ゲームオーバー、clear.wav: ステージクリア。
+・残りのSEは主に22.05kHzのモノラル、clear.wavは22.05kHzステレオ。
+・専用ショット、チャージ、スキルごとのSEは不足するため上記を流用。
+  読み込み/音声デバイス初期化の失敗はログに記録し、無音で続行する。
+
+B. 実装内容
+
+・タイトル、ステージ選択、スキル選択、プレイ、ポーズ、ゲームオーバー、クリア。
+・マウスによるUI、WASD/矢印移動、Xショット、Space/Shiftによる2枠スキル。
+・Ctrl + ＋（テンキーAdd、通常配列の＋位置）で全シーンから全画面切替。
+  ボーダーレス方式で、元のウィンドウ位置/サイズを復元する。
+  描画は400×480から縦横比を維持して拡大し、マウス座標を逆変換する。
+・HP5、1ダメージ、1秒の被弾無敵と点滅、移動範囲制限、背景の下スクロール。
+・750/2000/4000/8000点で武器Lv2～5。Lv1の押下射撃、Lv2/3の長押し、
+  Lv4/5の自動射撃、指定角度、Lv5の左右レーザー（初期値10Hz、各1ダメージ）。
+・Lv2/3はXを離して2秒で充電、次の押下で大きな非貫通弾、各2ダメージ。
+・ボム、無敵、敵弾減速、ダメージ増加。効果とCTは各枠独立。
+  持続効果の終了後にCT開始、ボムのみ即時開始。同時使用に対応。
+・通常敵9種類のHP/得点、N01～N06、直進/ジグザグ/左右往復、上/左右からの出現。
+  出現時刻・種類・位置・数はGameDataの固定テーブルとして再現する。
+・敵ごとの所有ID、分裂後も所有IDを維持、撃破時だけ所有弾を消す。
+  取り逃し/画面外退出では得点を加算せず、その敵の発射済み弾は維持する。
+・3ステージの指定時刻にHP100/150/200のボスを出現。
+  STAGE 1/2では通常敵・弾を除去し、STAGE 3では固定出現表を144秒周期で継続。
+・2フェーズ、HP50%以下の瞬間に内部フェーズを変更、進行中の攻撃完了後に
+  0.5秒待機してPhase 2の先頭へ。待機中の移行も扱う。
+・#30、#24、#23、#22、#26、#21、#17、#10と基本攻撃を実装。
+  #26は3等分の各領域中央に1秒間の予告を出し、0.6秒間の有効ビームを発射。
+  STAGE 3 Phase 2には#31として狙い弾＋回転加速弾の複合攻撃も登録。
+・ボス左右移動は画面幅の15/20/25%毎秒。攻撃/待機中も移動する。
+・死亡時は戦闘/背景/時間を止め、自機消滅のみ1秒。ボス撃破後は2秒演出。
+  ボス撃破時刻で記録を確定し、演出中は自機移動/背景とボス爆発のみ進める。
+・敵/ボスの撃破得点は1回のみ。ボス撃破を同フレームのプレイヤー被弾より優先。
+・リトライで戦闘/スコア/HP/武器/時間/スキル時計を初期化し、装備を維持する。
+  メニューへ戻る時点でも敵/弾/スキル効果を破棄する。
+・クリア時だけステージ別ハイスコアを保存。不存在/破損時は0、保存失敗は画面とログに表示。
+  一時ファイルの書き込み完了後に置換し、従来の記録の破損を避ける。
+
+主要クラスと設計上の理由
+・GameApplication: enumによるStateとしてシーン遷移とUIを管理。
+  小規模な画面ごとに継承クラスを増やさず、戦闘ルールをGameWorldへ分離。
+・GameWorld: 戦闘データの所有、更新順、当たり判定、撃破とスコアを統括。
+・Player: 移動制限と被弾可否。Enemy/Boss/Bullet等は値型データ。
+・SkillSystem: 装備、効果時間、CTと再発動可否を一元管理。
+・BulletPatterns / PatternContext: Strategyとして関数登録表から弾幕を生成。
+  新しい弾幕は登録表と攻撃データへ追加し、Worldの進行処理を変更しない。
+・GameData: 敵/ステージ/出現/フェーズ順序/武器閾値/スキル値を集約。
+・Canvas: D3DX描画、画像/フォントのRAII、欠落画像の図形代替、デバイス復帰。
+・AudioSystem: PCM読み込み、BGM切替、重複SE、ComPtrによる音声資源管理。
+・InputSystem: 既存DirectInputとマウスのエッジ、論理座標への変換。
+・AssetStore / HighScores: 実行ファイル基準の素材/ログ/保存I/O。
+
+SOLID/所有権
+・SRP: シーン、戦闘、弾幕、スキル、I/O、描画、音声を分離。
+・OCP: 弾幕と出現・敵・フェーズのデータ/登録表を拡張点とする。
+・DIP: GameWorldはWindows/DirectXをincludeせず、音を値イベントとして通知。
+・ISP: 描画や音声のために大きな共通インターフェースを戦闘へ強制しない。
+・LSP: 不要な継承階層を設けないため、基底契約を破る実装はない。
+・戦闘オブジェクトはvector等の値所有。所有者はIDで識別し生ポインタを保持しない。
+  ComPtrとunique_ptrで所有を明示。既存のグローバルDirectX資源のみ基盤で管理し、
+  Canvas等の破棄後にDeviceLifetimeが解放する。初期化途中の失敗時も解放する。
+・Observerフレームワーク等は不要と判断。HUDは現在値を読み、音だけ小さなイベント列で通知。
+
+C. 変更ファイル一覧
+
+追加（25rd111フォルダ直下）:
+  Project1.sln、.gitignore、実装・確認報告.txt
+追加（Project1内）:
+  GameTypes.h
+  GameData.h / GameData.cpp
+  SkillSystem.h / SkillSystem.cpp
+  BulletPatterns.h / BulletPatterns.cpp
+  GameWorld.h / GameWorld.cpp
+  RuntimePlatform.h / RuntimePlatform.cpp
+  GameApplication.h / GameApplication.cpp
+  PortableAssets.targets
+  Runtime/x86/d3dx9_31.dll
+追加（tests内）:
+  GameLogicTests.cpp / GameLogicTests.vcxproj / ValidateProject.ps1
+修正:
+  Project1.slnx
+  Project1.slnx
+  Project1/Project1.vcxproj
+  Project1/Project1.vcxproj.filters
+  Project1/dx6.h
+  Project1/dx5.cpp
+  Project1/win17.cpp
+削除: なし。
+  help9.cpp / sht22.cppはファイルを保存し、今回のビルドから除外した。
+生成物:
+  Debug/Project1.exe、Project1.pdb、d3dx9_31.dll、Assets以下の素材一式。
+  obj以下の中間生成物、Project1/tests/bin以下の検証プログラム。
+
+D. 実行条件・操作方法
+
+1. 25rd111フォルダ直下のProject1.slnをVisual Studioで開く。
+2. Debug / Win32を選択してビルドする。
+   C++デスクトップ開発、v145ツールセット、Windows SDK 10.0が必要。
+   同梱ライブラリがx86のためx64は対象外。誤選択時は説明付きで停止する。
+3. F5でデバッグ起動、または25rd111フォルダ直下のDebug/Project1.exeを起動する。
+   既存のProject1/Debug/Project1.exeは旧テンプレートのため、今回はこちらを使わない。
+4. ステージをクリック→装備枠を選択→スキルを選択→開始。
+   枠は「この枠を外す」で「-」にでき、0～2種類で開始できる。
+5. 移動WASD/矢印、攻撃X、スキル1 Space、スキル2 Shift。
+   マウスはUIのみ。右上IIでポーズ。Ctrl + ＋で全画面/通常表示を切り替える。
+6. Lv2/3のチャージは長押しではなく、Xを離して2秒待つ。
+   Lv4以降は自動射撃。プレイヤーが上へ移動すると背景速度が上がる。
+
+移動可能な構成:
+  25rd111/
+    Project1.sln
+    Project1/  ← ソース、vcxproj、元素材、DirectXInc/Lib、Runtime
+    Debug/
+      Project1.exe
+      Project1.pdb             ← デバッグ情報（再ビルドで再生成可能）
+      d3dx9_31.dll
+      *.png
+      *.wav
+      highscores.dat           ← 初回クリア保存時に作成
+      diagnostics.log          ← 読み込み/保存失敗時などに作成
+
+・再ビルド/VS起動も含める場合は25rd111フォルダ全体を移動する。
+  実行に必要な素材/DLLはDebug配下へコピー済みなのでDebug一式も単独配置可能な設計。
+・フォルダの実移動後の起動は未実施。
+・素材/保存先はGetModuleFileNameWから解決し、起動時の作業ディレクトリに依存しない。
+  ユーザー名やドライブ文字はソース/プロジェクトの素材参照に埋め込んでいない。
+・Debugも静的CRT（/MTd）、Releaseは/MT。デバッグ情報を維持しつつ、
+  実行先でvcruntime140d.dll等のVisual Studio専用DLLを別途要求しない構成にした。
+・400×480の固定バックバッファとPresentの転送先矩形を使用するため、
+  SwapEffectはCOPYへ変更。これはDirect3D9のPresent契約を満たすため。
+  参考: https://learn.microsoft.com/en-us/windows/win32/api/d3d9helper/nf-d3d9helper-idirect3ddevice9-present
+
+E. 確認結果・未確認/不足項目
+
+実施済み:
+・MSBuildによるDebug / Win32のコンパイル・リンク成功。PDBも生成。
+・ゲームウィンドウや音声を開かないコンソールテストで基本仕様と4種×10回の再使用を検証。
+  毎フレームのカウント表示確認を含め、計21948回のassertionに合格。
+  武器閾値、角度、チャージ、非貫通、スキルCT、倍率、所有弾、二重撃破、
+  フェーズ移行、ボス出現、STAGE 3継続出現、クリア/死亡時の戦闘凍結など。
+・ValidateProject.ps1で全ソリューション参照、ソース登録、固定ドライブパスの不存在、
+  x86 DLL、21 PNG（既存17枚＋スキル4枚）/9 PCM WAV、
+  出力先の素材/DLLのハッシュ一致とPDBを確認。
+・dumpbinでEXEがx86 Windowsアプリであり、非OS依存DLLがd3dx9_31.dllであることを確認。
+・制限内の初回リンクはMSPDB140.DLLの不整合エラーとなったが、
+  同じMSBuildを制限外で実行したところデバッグ情報を含めてビルドできた。
+
+未確認:
+・Project1.exeの起動、Visual Studio GUIでのF5、描画、実際の音声再生。
+・マウス配置、全画面の実機切替、D3Dデバイス喪失からの復帰。
+・全3ステージの実プレイ、難易度/バランス、音量、見た目の品質。
+・ハイスコアの実際のクリア保存/再起動での再読込、保存不可時の画面表示。
+・フォルダ実移動後の起動、別PC、Release構成のビルド。
+  これらを確認済みとは扱っていない。
+
+不足素材と代替:
+・通常敵9種/ボス3種の専用画像: 既存敵画像を色、サイズ、識別灯で区別。
+・スキルアイコン4種は新規生成したドット絵。その他のUI/ハート/バリア効果/ビーム予告はフォントと簡易図形。
+・ステージごとの専用背景/BGM: 2背景の切替/色違いと通常BGMの共用。
+・独立したチャージ/各スキルSE: 既存WAVを流用。
+・意図的に未実装として残した要求機能はない。ただし上記の実機検証は残る。
+  時間/弾速/密度はプレイ可能性を想定した初期値であり、最終バランス調整は未確認。
+
+再検証コマンド（Developer PowerShell、25rd111フォルダ直下）:
+  MSBuild.exe Project1.sln /m /p:Configuration=Debug /p:Platform=Win32
+  MSBuild.exe Project1/tests/GameLogicTests.vcxproj /m /p:Configuration=Debug /p:Platform=Win32
+  ./Project1/tests/bin/GameLogicTests.exe
+  ./Project1/tests/ValidateProject.ps1 -CheckOutput
+
+F. ユーザー向け確認チェックリスト
+以下はユーザー本人の確認用。すべて未チェックのまま提出する。
+
+[ ] Project1.slnがVisual Studioで開く
+[ ] Debugビルドが成功する
+[ ] Visual Studioからデバッグ起動できる
+[ ] Debug/Project1.exeを直接起動できる
+[ ] プロジェクトフォルダを移動しても起動できる
+[ ] 画像・Soundが正しく読み込まれる
+[ ] 全3ステージを開始できる
+[ ] 通常敵・ボス・弾幕が動作する
+[ ] スキル4種類が動作する
+[ ] 全画面表示を切り替えられる
+[ ] ゲームオーバー・リトライ・クリアが動作する
+[ ] ハイスコアが保存・再読み込みされる
+
+

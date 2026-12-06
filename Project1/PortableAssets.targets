@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- 同梱DirectXライブラリがx86のため、誤った構成はリンク前に説明付きで停止する。 -->
+  <Target Name="ValidateTemplateArchitecture" BeforeTargets="PrepareForBuild">
+    <Error Condition="'$(Platform)' != 'Win32'" Text="同梱DirectXLibはx86です。Project1.slnでDebug / Win32を選択してください。" />
+  </Target>
+  <ItemGroup>
+    <GameImage Include="$(MSBuildThisFileDirectory)*.png" />
+    <GameSound Include="$(MSBuildThisFileDirectory)*.wav" />
+  </ItemGroup>
+  <Target Name="CopyPortableGameAssets" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)" />
+    <Copy SourceFiles="@(GameImage)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(GameSound)" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+    <Error Condition="!Exists('$(MSBuildThisFileDirectory)Runtime\x86\d3dx9_31.dll')" Text="Runtime\x86\d3dx9_31.dllがありません。元のプロジェクトフォルダ一式を復元してください。" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)Runtime\x86\d3dx9_31.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
+
